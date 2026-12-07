@@ -1,0 +1,291 @@
+{
+  "entities": {
+    "Patient": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Patient",
+      "type": "object",
+      "description": "Represents a patient in the system.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Patient entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "The patient's full name."
+        },
+        "email": {
+          "type": "string",
+          "description": "The patient's email address.",
+          "format": "email"
+        },
+        "contact": {
+          "type": "string",
+          "description": "The patient's contact number."
+        },
+        "lastVisit": {
+          "type": "string",
+          "description": "The date of the patient's last visit.",
+          "format": "date"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "contact",
+        "lastVisit"
+      ]
+    },
+    "Assessment": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Assessment",
+      "type": "object",
+      "description": "Represents a single mental state assessment taken by a user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Assessment entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:N Assessment)"
+        },
+        "dateTaken": {
+          "type": "string",
+          "description": "The date and time when the assessment was taken.",
+          "format": "date-time"
+        },
+        "depressionScore": {
+          "type": "number",
+          "description": "Score representing the user's depression level."
+        },
+        "anxietyScore": {
+          "type": "number",
+          "description": "Score representing the user's anxiety level."
+        },
+        "sleepIssuesScore": {
+          "type": "number",
+          "description": "Score representing the user's sleep issues level."
+        },
+        "selfHarmRiskScore": {
+          "type": "number",
+          "description": "Score representing the user's self-harm risk level."
+        },
+        "substanceAbuseScore": {
+          "type": "number",
+          "description": "Score representing the user's substance abuse level."
+        },
+        "traumaIndicatorsScore": {
+          "type": "number",
+          "description": "Score representing the user's trauma indicators level."
+        },
+        "eatingDisorderIndicatorsScore": {
+          "type": "number",
+          "description": "Score representing the user's eating disorder indicators level."
+        },
+        "positiveStatesScore": {
+          "type": "number",
+          "description": "Score representing the user's positive states/wellbeing level."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "dateTaken",
+        "depressionScore",
+        "anxietyScore",
+        "sleepIssuesScore",
+        "selfHarmRiskScore",
+        "substanceAbuseScore",
+        "traumaIndicatorsScore",
+        "eatingDisorderIndicatorsScore",
+        "positiveStatesScore"
+      ]
+    },
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address.",
+          "format": "email"
+        }
+      },
+      "required": [
+        "id",
+        "email"
+      ]
+    },
+    "Question": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Question",
+      "type": "object",
+      "description": "Represents a single question in the mental state assessment questionnaire.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Question entity."
+        },
+        "text": {
+          "type": "string",
+          "description": "The text of the question."
+        },
+        "category": {
+          "type": "string",
+          "description": "The category of the question (e.g., Depression, Anxiety)."
+        },
+        "scaleType": {
+          "type": "string",
+          "description": "The type of scale used for the question (e.g., Likert, Yes/No)."
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "category",
+        "scaleType"
+      ]
+    },
+    "AssessmentAnswer": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "AssessmentAnswer",
+      "type": "object",
+      "description": "Represents a user's answer to a specific question in a particular assessment.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the AssessmentAnswer entity."
+        },
+        "assessmentId": {
+          "type": "string",
+          "description": "Reference to Assessment. (Relationship: Assessment 1:N AssessmentAnswer)"
+        },
+        "questionId": {
+          "type": "string",
+          "description": "Reference to Question. (Relationship: Question 1:N AssessmentAnswer)"
+        },
+        "answerValue": {
+          "type": "string",
+          "description": "The user's answer to the question. Can be a string or number."
+        }
+      },
+      "required": [
+        "id",
+        "assessmentId",
+        "questionId",
+        "answerValue"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Collection to store user profiles. Secured by user ID.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/assessments/{assessmentId}",
+        "definition": {
+          "entityName": "Assessment",
+          "schema": {
+            "$ref": "#/backend/entities/Assessment"
+          },
+          "description": "Collection to store mental state assessments taken by a user. Secured by user ID.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            },
+            {
+              "name": "assessmentId",
+              "description": "The unique identifier for the assessment."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/assessments/{assessmentId}/answers/{answerId}",
+        "definition": {
+          "entityName": "AssessmentAnswer",
+          "schema": {
+            "$ref": "#/backend/entities/AssessmentAnswer"
+          },
+          "description": "Collection to store answers to assessment questions. Secured by user ID and assessment ID.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            },
+            {
+              "name": "assessmentId",
+              "description": "The unique identifier for the assessment."
+            },
+            {
+              "name": "answerId",
+              "description": "The unique identifier for the answer."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/questions/{questionId}",
+        "definition": {
+          "entityName": "Question",
+          "schema": {
+            "$ref": "#/backend/entities/Question"
+          },
+          "description": "Collection to store mental state assessment questions. Publicly readable.",
+          "params": [
+            {
+              "name": "questionId",
+              "description": "The unique identifier for the question."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/patients/{patientId}",
+        "definition": {
+          "entityName": "Patient",
+          "schema": {
+            "$ref": "#/backend/entities/Patient"
+          },
+          "description": "Collection to store patient information. Readable by any authenticated user.",
+          "params": [
+            {
+              "name": "patientId",
+              "description": "The unique identifier for the patient."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to be secure, scalable, and easily debuggable, following the core design principles and strategy mandates. It primarily utilizes path-based ownership for private user data to ensure clear authorization and data isolation. The structure avoids hierarchical authorization dependencies by structuring data in a way that access control can be enforced at each level without needing to `get()` data from parent documents.  It achieves Authorization Independence by storing Assessments, AssessmentAnswers within user specific collections. This enables atomic operations and simplified security rules. The design incorporates Structural Segregation by keeping user-specific data separate, ensuring consistent security postures within each collection.  QAPs are supported by directly defining ownership via path-based rules."
+  }
+}

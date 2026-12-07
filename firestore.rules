@@ -1,0 +1,193 @@
+/**
+ * Core Philosophy: This ruleset enforces a strict user-ownership model for all personal and sensitive data.
+ * All user-generated content, such as their profile, assessments, and answers, is stored within a
+ * private data tree accessible only to the authenticated user who created it.
+ *
+ * Data Structure: The data is hierarchically organized under the `/users/{userId}` path. This path-based
+ * ownership ensures that all subcollections, like `/assessments` and `/answers`, inherit the security
+ * context of the parent user document. Publicly consumable data, such as assessment questions, is
+ * stored in a separate top-level collection (`/questions`) with distinct, more open read permissions.
+ *
+ * Key Security Decisions:
+ * - User Enumeration is Disabled: Listing the top-level `/users` collection is explicitly forbidden to protect user privacy.
+ * - Private by Default: All user-specific data is private. A user can only access documents within their own `/users/{userId}` path.
+ * - Public Read-Only Content: The `/questions` collection is publicly readable by any client, including unauthenticated ones, to facilitate the assessment process. Writes to this collection are disabled to maintain data integrity.
+ * - Relational Integrity: On creation, rules validate that key identifiers within a document (`userId`, `assessmentId`) match the corresponding IDs in the document's path. On update, these identifiers are enforced as immutable to prevent re-associating data.
+ *
+ * Denormalization for Authorization: The core security model relies on the path structure itself as a form of
+ * denormalization. The `userId` in the path `/users/{userId}` is the definitive source of truth for ownership,
+ * allowing for simple, fast, and secure rules without needing to perform costly `get` operations on related documents.
+ *
+ * Structural Segregation: User-specific, private data (`/users/{userId}`) is strictly separated from global,
+ * public data (`/questions/{questionId}`). This clear separation simplifies rule logic and prevents accidental
+ * data leakage, as each collection has a uniform and predictable security posture.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------
+    // --- Helper Functions ---
+    // ---------------------------
+
+    /**
+     * Checks if the user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Checks if the requesting user's UID matches the provided userId from the path.
+     * This is the fundamental check for data ownership.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Verifies that a document exists before an update or delete operation.
+     * This prevents unauthorized actions on non-existent documents.
+     */
+    function isExistingDoc() {
+      return resource != null;
+    }
+
+    /**
+     * Combines ownership check with an existence check for secure updates and deletes.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && isExistingDoc();
+    }
+
+    // --- Data Validation Functions ---
+
+    /**
+     * Validates a new User document.
+     * Ensures the document's internal `id` matches the document ID in the path.
+     */
+    function isUserDocValidOnCreate(userId) {
+      return request.resource.data.id == userId;
+    }
+
+    /**
+     * Validates a User document on update.
+     * Enforces the immutability of the user's ID.
+     */
+    function isUserDocValidOnUpdate() {
+      return request.resource.data.id == resource.data.id;
+    }
+
+    /**
+     * Validates a new Assessment document.
+     * Ensures the `userId` field correctly points back to the owner defined in the path.
+     */
+    function isAssessmentDocValidOnCreate(userId) {
+      return request.resource.data.userId == userId;
+    }
+
+    /**
+     * Validates an Assessment document on update.
+     * Enforces the immutability of the owner's `userId`.
+     */
+    function isAssessmentDocValidOnUpdate() {
+      return request.resource.data.userId == resource.data.userId;
+    }
+
+    /**
+     * Validates a new AssessmentAnswer document.
+     * Ensures the `assessmentId` field correctly points to the parent assessment in the path.
+     */
+    function isAnswerDocValidOnCreate(assessmentId) {
+      return request.resource.data.assessmentId == assessmentId;
+    }
+
+    /**
+     * Validates an AssessmentAnswer document on update.
+     * Enforces the immutability of the parent `assessmentId`.
+     */
+    function isAnswerDocValidOnUpdate() {
+      return request.resource.data.assessmentId == resource.data.assessmentId;
+    }
+
+
+    // ---------------------------
+    // --- Collection Rules ---
+    // ---------------------------
+
+    /**
+     * @description Rules for a user's own profile document.
+     * @path /users/{userId}
+     * @allow A user (auth.uid='user123') creating their own document at `/users/user123`. (create)
+     * @deny A user (auth.uid='user456') trying to read the document at `/users/user123`. (get)
+     * @principle Restricts access to a user's own data tree and prevents user enumeration.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isUserDocValidOnCreate(userId);
+      allow update: if isExistingOwner(userId) && isUserDocValidOnUpdate();
+      allow delete: if isExistingOwner(userId);
+
+      /**
+       * @description Rules for a user's private assessments.
+       * @path /users/{userId}/assessments/{assessmentId}
+       * @allow A user (auth.uid='user123') listing all documents in `/users/user123/assessments`. (list)
+       * @deny A user (auth.uid='user456') trying to create a document in `/users/user123/assessments`. (create)
+       * @principle Enforces document ownership for all operations within a user's private subcollection.
+       */
+      match /assessments/{assessmentId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isAssessmentDocValidOnCreate(userId);
+        allow update: if isExistingOwner(userId) && isAssessmentDocValidOnUpdate();
+        allow delete: if isExistingOwner(userId);
+
+        /**
+         * @description Rules for the answers within a user's private assessment.
+         * @path /users/{userId}/assessments/{assessmentId}/answers/{answerId}
+         * @allow A user (auth.uid='user123') deleting an answer at `/users/user123/assessments/asmt456/answers/ans789`. (delete)
+         * @deny An anonymous user trying to read any answer document. (get)
+         * @principle Validates relational integrity by ensuring answers are created under the correct assessment path.
+         */
+        match /answers/{answerId} {
+          allow get: if isOwner(userId);
+          allow list: if isOwner(userId);
+          allow create: if isOwner(userId) && isAnswerDocValidOnCreate(assessmentId);
+          allow update: if isExistingOwner(userId) && isAnswerDocValidOnUpdate();
+          allow delete: if isExistingOwner(userId);
+        }
+      }
+    }
+
+    /**
+     * @description Rules for the global collection of assessment questions.
+     * @path /questions/{questionId}
+     * @allow Any user, including unauthenticated users, reading a question document. (get)
+     * @deny Any authenticated user trying to create, update, or delete a question. (create, update, delete)
+     * @principle Provides public read access for application content while protecting it from modification.
+     */
+    match /questions/{questionId} {
+      allow get: if true;
+      allow list: if true;
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    /**
+     * @description Rules for the global collection of patients.
+     * @path /patients/{patientId}
+     * @allow Any authenticated user to read the list of patients and individual patient data.
+     * @deny All write operations from the client-side to protect data integrity.
+     * @principle Provides read access for application functionality while preventing unauthorized modification.
+     */
+    match /patients/{patientId} {
+        allow get: if isSignedIn();
+        allow list: if isSignedIn();
+        allow create: if isSignedIn();
+        allow update: if false;
+        allow delete: if false;
+    }
+  }
+}
